@@ -1,0 +1,52 @@
+name: Family Docker images
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/family-images.yml'
+      - 'deploy/**'
+      - 'music_assistant_provider/**'
+      - 'cmd/opendeezer-home/**'
+      - 'internal/**'
+      - 'sdk/**'
+      - 'tests_home/**'
+      - 'go.*'
+permissions:
+  contents: read
+jobs:
+  build:
+    if: github.repository == 'nyalmyr/OpenDeezer' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sh deploy/build-family.sh
+      - name: Publish portable images and checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          tag="family-${GITHUB_SHA:0:12}"
+          docker save -o images.tar local/opendeezer-home:0.4.2 local/music-assistant-opendeezer:0.4.20
+          gzip -1 images.tar
+          sha256sum images.tar.gz > SHA256SUMS
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" --target "$GITHUB_SHA" --title "OpenDeezer Family · ${GITHUB_SHA:0:12}" --notes 'Linux amd64. Verify with sha256sum -c SHA256SUMS, then docker load -i images.tar.gz. See README-FAMILY.md for setup.' images.tar.gz SHA256SUMS
+          fi
+      - name: Push commit-specific registry images
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          for spec in opendeezer-home:0.4.2 music-assistant-opendeezer:0.4.20; do
+            dest="ghcr.io/nyalmyr/$spec-${GITHUB_SHA:0:12}"
+            docker tag "local/$spec" "$dest"
+            docker push "$dest"
+          done

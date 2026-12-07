@@ -8,6 +8,8 @@ If a tested `family-…` build is listed under [Releases](https://github.com/nya
 
 On Linux x86-64, clone this repository, enter the checkout and run `sh deploy/build-family.sh` with Docker and Git installed. The script uses only committed files. It runs isolated tests before tagging either image. No Deezer account is required for the build.
 
+The [Family Docker images workflow](https://github.com/nyalmyr/OpenDeezer/actions/workflows/family-images.yml) runs on relevant changes to main. Each successful build produces a release named `family-<12-character commit>`. Registry tags use that same commit suffix, for example `ghcr.io/nyalmyr/music-assistant-opendeezer:0.4.20-<commit>` and `ghcr.io/nyalmyr/opendeezer-home:0.4.2-<commit>`. Registry visibility is separate from release visibility. Use the portable archive if registry access is restricted.
+
 Use [the Compose example](deploy/compose.example.yaml) after preparing the private files below. In Portainer leave **Re-pull image** off when deploying local images. A public Git repository alone does not supply a Docker registry. To move the images between hosts, use `docker save local/opendeezer-home:0.4.2 local/music-assistant-opendeezer:0.4.20 | gzip > family-images.tar.gz` and `docker load -i family-images.tar.gz` on the destination. Back up data separately. Never publish private volumes.
 
 This revision adds playlist name matching, mix diversity limits, playback group extension and track fallback. The public card reads Home Assistant floors dynamically. An optional `floors` list of objects with `name` and `rooms` can override the layout. Keep household-specific mappings in your private dashboard.

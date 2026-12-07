@@ -67,7 +67,9 @@ func TestEnrollmentPersistsIsolatesAndDeduplicates(t *testing.T) {
 		t.Fatal(w.Code, w.Body)
 	}
 	var got map[string]any
-	json.Unmarshal(w.Body.Bytes(), &got)
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
 	if strings.Contains(w.Body.String(), arl) {
 		t.Fatal("ARL leaked")
 	}

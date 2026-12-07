@@ -139,7 +139,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		problem(w, 404, "not_found")
 		return
 	}
-	if r.Method != http.MethodGet && !(r.Method == http.MethodPost && parts[1] == "resolve") {
+	if r.Method != http.MethodGet && (r.Method != http.MethodPost || parts[1] != "resolve") {
 		problem(w, 405, "method_not_allowed")
 		return
 	}

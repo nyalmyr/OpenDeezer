@@ -185,7 +185,6 @@ func writePrivateAtomic(path string, data []byte) error {
 	if err != nil {
 		return err
 	}
-	defer os.Remove(f.Name())
 	if err = f.Chmod(0600); err == nil {
 		_, err = f.Write(data)
 	}
@@ -196,8 +195,11 @@ func writePrivateAtomic(path string, data []byte) error {
 	if err == nil {
 		err = closeErr
 	}
-	if err != nil {
-		return err
+	if err == nil {
+		err = os.Rename(f.Name(), path)
 	}
-	return os.Rename(f.Name(), path)
+	if err != nil {
+		return errors.Join(err, os.Remove(f.Name()))
+	}
+	return nil
 }

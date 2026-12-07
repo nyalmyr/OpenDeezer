@@ -21,7 +21,9 @@ func TestRenewalPreservesIdentityAndRevocationPersists(t *testing.T) {
 	s, path := enrollmentFixture(t)
 	w := enrollRequest(s, adminToken, "Member", strings.Repeat("a", 32))
 	var got map[string]any
-	json.Unmarshal(w.Body.Bytes(), &got)
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
 	token := got["profile_token"].(string)
 	if w = manageRequest(s, "reconnect", token, token, strings.Repeat("b", 32)); w.Code != 401 {
 		t.Fatal(w.Code)

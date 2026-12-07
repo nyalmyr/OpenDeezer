@@ -16,8 +16,9 @@ from music_assistant_models.auth import Scope
 from music_assistant_models.enums import QueueOption
 from music_assistant_models.errors import InvalidDataError
 from .mixer import build_mix, normalize
+from .playlist_names import equivalent, catalog_rank, words, decade_query
 
-VERSION = "0.4.0"
+VERSION = "0.4.20"
 
 
 async def setup(mass, manifest, config):
@@ -61,6 +62,7 @@ class FamilyProvider(PluginProvider):
             ("explain", self.explain, Scope.LIBRARY_READ),
             ("transfer", self.transfer, Scope.QUEUES_CONTROL),
             ("join", self.join, Scope.PLAYERS_CONTROL),
+            ("extend", self.extend, Scope.PLAYERS_CONTROL),
             ("party", self.party, Scope.CONFIG_PROVIDERS_WRITE),
             ("diagnostics", self.diagnostics, Scope.CONFIG_PROVIDERS_READ),
             ("pair_begin", self.pair_begin, Scope.CONFIG_PROVIDERS_WRITE),
@@ -143,12 +145,52 @@ class FamilyProvider(PluginProvider):
         return matches[0]
 
     def player(self, value):
+        if not isinstance(value, str) or not value.strip():
+            raise InvalidDataError("Choisissez un lecteur disponible et précis.")
+        # HA tools may return either a display name or its entity-style spelling.
+        # Normalize that representation only; never guess another room.
+        def label(text):
+            return normalize(text.removeprefix("media_player.").replace("_", " "))
         players = self.mass.players.all_players(False, False)
-        matches = [p for p in players if p.available and normalize(value) in {normalize(p.player_id), normalize(p.display_name), normalize(p.display_name).removeprefix("echo ")}]
+        matches = [p for p in players if p.available and (
+            normalize(value) == normalize(p.player_id)
+            or label(value) in {label(p.display_name), label(p.display_name).removeprefix("echo ")})]
         if len(matches) != 1: raise InvalidDataError("Choisissez un lecteur disponible et précis.")
-        if matches[0].player_id.startswith("syncgroup_") and not matches[0].group_members:
+        if (matches[0].player_id.startswith("syncgroup_") and not matches[0].group_members
+                and not self.mass.config.get_raw_player_config_value(matches[0].player_id, "group_members", [])):
             raise InvalidDataError("Ce groupe ne contient encore aucune enceinte.")
         return matches[0].player_id
+
+    async def _isolate_target(self, player_id: str):
+        """A room command must not inherit an active multiroom session."""
+        if not player_id.startswith("syncgroup_"):
+            await self.mass.players.cmd_ungroup(player_id)
+            # Sendspin publishes membership asynchronously. Sending transport before
+            # that update can still redirect it to the former group leader.
+            getter = getattr(self.mass.players, "get_player", None)
+            if getter:
+                for _ in range(60):
+                    player = getter(player_id)
+                    state = getattr(player, "state", None)
+                    if state is None or (not state.synced_to and not state.active_group
+                                         and not (set(state.group_members or []) - {player_id})):
+                        break
+                    await asyncio.sleep(.05)
+                else:
+                    raise InvalidDataError("L’enceinte ne s’est pas encore séparée du groupe. Réessayez.")
+
+    async def _prepare_playback(self, player_id: str):
+        """Restore a selected group's preset after a previous room-only command."""
+        if not player_id.startswith("syncgroup_"):
+            await self._isolate_target(player_id)
+            return
+        players = {p.player_id: p for p in self.mass.players.all_players(False, False)}
+        group = players[player_id]
+        preset = self.mass.config.get_raw_player_config_value(player_id, "group_members", []) or []
+        missing = [pid for pid in preset if pid in players and players[pid].available
+                   and pid not in group.group_members]
+        if missing:
+            await self.mass.players.cmd_group_many(player_id, missing)
 
     async def _save(self):
         data = json.dumps(self._state, ensure_ascii=False)
@@ -178,7 +220,7 @@ class FamilyProvider(PluginProvider):
             if cached and time.monotonic() - cached[0] < 900: return cached[1]
             started = time.monotonic()
             lists = (await provider._api("playlists") or [])[:30]
-            requests = [("favorites", "Coups de cœur")] + [(f"playlists/{p['ID']}/tracks", p["Name"]) for p in lists]
+            requests = [("history", ""), ("flow", ""), ("favorites", "Coups de cœur")] + [(f"playlists/{p['ID']}/tracks", p["Name"]) for p in lists]
             tracks = {}
             for route, title in requests:
                 for t in (await provider._api(route) or [])[:500]:
@@ -187,7 +229,12 @@ class FamilyProvider(PluginProvider):
                         tracks[key_id] = {"id": key_id, "name": t["Name"], "duration": int(t.get("DurationMS", 0) // 1000),
                             "artists": [a["Name"] for a in t.get("Artists", [])], "playlists": [],
                             "uri": f"{provider.instance_id}://track/{key_id}"}
-                    tracks[key_id]["playlists"].append(title)
+                    if route == "history":
+                        tracks[key_id]["plays"] = tracks[key_id].get("plays", 0) + 1
+                    elif route == "flow":
+                        tracks[key_id]["recommended"] = True
+                    elif title:
+                        tracks[key_id]["playlists"].append(title)
                     if len(tracks) >= 5000: break
                 if len(tracks) >= 5000: break
             result = list(tracks.values())
@@ -209,7 +256,13 @@ class FamilyProvider(PluginProvider):
             "preferences": len(self._state["preferences"].get(p.profile_id, {}))} for p in self.providers()],
             "accounts": accounts,
             "presets": [{**{k:v for k,v in p.items() if k != "tracks"}, "track_count": len(p["tracks"])} for p in self._state["presets"].values()],
-            "players": [{"id": p.player_id, "label": p.display_name} for p in self.mass.players.all_players(False, False) if p.available],
+            "players": [{"id": p.player_id, "label": p.display_name,
+                         "state": str(queue.state) if (queue := self.mass.player_queues.get(p.player_id)) else p.playback_state.value,
+                         "volume": p.volume_level if p.volume_level is not None else p.group_volume,
+                         "title": p.current_media.title if p.current_media else None,
+                         "artist": p.current_media.artist if p.current_media else None,
+                         "image": p.current_media.image_url if p.current_media else None}
+                        for p in self.mass.players.all_players(False, False) if p.available],
             "mixes": [{k: v for k, v in mix.items() if k != "tracks"} for mix in self._state["mixes"].values()]}
 
     async def playlists(self, member: str):
@@ -227,6 +280,7 @@ class FamilyProvider(PluginProvider):
         if preview:
             return {"source": "deezer_flow", "member": p.profile_label, "tracks": len(tracks),
                     "titles": [t["Name"] for t in tracks[:5]], "continuous": True}
+        await self._prepare_playback(queue_id)
         await self.mass.player_queues.play_media(queue_id,
             [f"{p.instance_id}://track/{t['ID']}" for t in tracks], option=QueueOption.REPLACE)
         q = self.mass.player_queues.get(queue_id)
@@ -235,38 +289,87 @@ class FamilyProvider(PluginProvider):
             if tail: self._flows[queue_id]={"member":p.profile_id,"tail":tail[0].queue_item_id,"last":time.monotonic(),"seen":[str(t["ID"]) for t in tracks]}
         return {"requested": True, "source": "deezer_flow", "tracks": len(tracks), "speech": "", "continuous": queue_id in self._flows}
 
-    async def playlist_play(self, member: str, name: str, player: str = "", preview: bool = False):
-        """Resolve within the explicitly named account; never use another instance's results."""
-        p = self.member(member)
+    async def playlist_play(self, member: str = "", name: str = "", player: str = "", preview: bool = False):
+        """One ordinary playlist command for saved selections, libraries and catalog.
+
+        A named account is a strict boundary. Without one, look across connected
+        household libraries, then use one available account for public search.
+        Resolve and fetch tracks before touching a player or its group.
+        """
         queue_id = self.player(player) if not preview else None
-        import re
-        key = lambda text: re.sub(r"[^\w]+", " ", normalize(text)).strip()
-        wanted = key(name)
-        if not wanted or len(name) > 160: raise InvalidDataError("Indiquez le nom de la playlist.")
-        saved = [x for x in self._state["presets"].values() if x["kind"] == "playlist" and x["members"] == [p.profile_id]
-                 and wanted in {key(x["name"]), key(x.get("source_title", ""))}]
-        if len(saved) > 1: raise InvalidDataError("Plusieurs raccourcis correspondent à cette demande.")
-        matches = [{"ID":saved[0]["playlist_id"],"Name":saved[0].get("source_title") or saved[0]["name"]}] if saved else []
-        source = "saved_shortcut" if saved else "personal_library"
-        if not matches:
-            candidates = await p._api("playlists") or []
-            matches = [x for x in candidates if key(x["Name"]) == wanted]
-        if not matches:
-            search = await p._api("search", params={"q": name})
+        if not isinstance(name, str) or not words(name) or len(name) > 160:
+            raise InvalidDataError("Indiquez le nom de la playlist.")
+        if not isinstance(member, str): raise InvalidDataError("Compte musical invalide.")
+        people = [self.member(member)] if member.strip() else sorted(self.providers(), key=lambda p: p.instance_id)
+        if not people: raise InvalidDataError("Aucun compte musical connecté.")
+        allowed = {p.profile_id for p in people}
+        saved = [x for x in self._state["presets"].values()
+                 if set(x["members"]) <= allowed
+                 and (not member.strip() or x["members"] == [people[0].profile_id])
+                 and any(equivalent(name, title) for title in (x["name"], x.get("source_title", "")))]
+        if len(saved) > 1: raise InvalidDataError("Plusieurs sélections portent ce nom. Précisez laquelle.")
+        chosen = None
+        source = "personal_library"
+        if saved:
+            item = saved[0]
+            if item["kind"] != "playlist":
+                if preview:
+                    return {"source": "saved_selection", "playlist": item["name"],
+                            "members": item["members"], "preset_id": item["id"]}
+                return await self.preset_play(item["id"], queue_id)
+            p = self.member(item["members"][0])
+            chosen = {"ID": item["playlist_id"], "Name": item.get("source_title") or item["name"]}
+            source = "saved_shortcut"
+        else:
+            libraries = await asyncio.gather(*(p._api("playlists") for p in people), return_exceptions=True)
+            matches = {}
+            healthy = []
+            for provider, library in zip(people, libraries, strict=True):
+                if isinstance(library, BaseException):
+                    if member.strip(): raise library
+                    continue
+                healthy.append(provider)
+                for item in library or []:
+                    if equivalent(name, item["Name"]):
+                        matches.setdefault(str(item["ID"]), (provider, item))
+            if len(matches) > 1:
+                labels = "; ".join(f"{item['Name']} ({provider.profile_label})" for provider, item in list(matches.values())[:4])
+                raise InvalidDataError("Plusieurs playlists personnelles correspondent : " + labels)
+            if matches:
+                p, chosen = next(iter(matches.values()))
+            elif healthy:
+                p = healthy[0]
+            else:
+                raise InvalidDataError("Les comptes musicaux sont momentanément inaccessibles.")
+        if chosen is None:
+            search = await p._api("search", params={"q": name}) or {}
             candidates = search.get("Playlists") or []
-            matches = [x for x in candidates if key(x["Name"]) == wanted]
+            alternate = decade_query(name)
+            if alternate != name and not any(equivalent(name, item["Name"]) for item in candidates):
+                retry = await p._api("search", params={"q": alternate}) or {}
+                candidates.extend(retry.get("Playlists") or [])
+            ranked = [(catalog_rank(name, item["Name"]), item) for item in candidates]
+            ranked = sorted((pair for pair in ranked if pair[0] > 0), key=lambda pair: pair[0], reverse=True)
+            if not ranked:
+                raise InvalidDataError("Je ne trouve pas cette playlist. Quel est son titre ou son créateur ?")
+            # Stable sorting retains Deezer relevance for equally good public hits.
+            chosen = ranked[0][1]
             source = "deezer_catalog"
-        if len(matches) != 1:
-            raise InvalidDataError("Playlist introuvable ou ambiguë pour " + p.profile_label + ". Précisez son titre exact ou utilisez un raccourci. Aucun autre compte n'a été utilisé.")
-        chosen = matches[0]
         result = {"member": p.profile_label, "provider_instance": p.instance_id, "playlist": chosen["Name"], "playlist_id": str(chosen["ID"]), "source": source}
         if preview: return result
         raw = await p._api(f"playlists/{chosen['ID']}/tracks") or []
         banned = {tid for tid,rating in self._state["preferences"].get(p.profile_id,{}).items() if rating == "ban"}
         uris = [f"{p.instance_id}://track/{t['ID']}" for t in raw[:1000] if str(t["ID"]) not in banned]
         if not uris: raise InvalidDataError("Cette playlist est vide ou indisponible.")
-        await self.mass.player_queues.play_media(queue_id, uris, option=QueueOption.REPLACE)
+        await self._play_playlist(queue_id, uris)
         return {**result, "requested": True, "tracks": len(uris), "speech": ""}
+
+    async def _play_playlist(self, queue_id, uris):
+        await self._prepare_playback(queue_id)
+        # Some queue versions preserve the first item when inserting shuffled media.
+        shuffled = list(uris)
+        secrets.SystemRandom().shuffle(shuffled)
+        await self.mass.player_queues.play_media(queue_id, shuffled, option=QueueOption.REPLACE, shuffle=True)
 
     async def preset_save(self, name: str, kind: str, members: list[str], player: str = "",
                           minutes: int = 60, mood: str = "", end_mood: str = "",
@@ -313,10 +416,21 @@ class FamilyProvider(PluginProvider):
             await self._save()
         return {"deleted": True}
 
-    async def preset_play(self, preset: str, player: str = ""):
+    async def preset_play(self, preset: str, player: str = "", preview: bool = False):
         matches = [p for p in self._state["presets"].values() if normalize(preset) in {normalize(p["id"]), normalize(p["name"])}]
         if len(matches) != 1: raise InvalidDataError("Raccourci absent ou ambigu.")
         p = matches[0]
+        rotating = os.getenv("OPENDEEZER_ROTATING_PRESETS", "").split(",")
+        if p["kind"] == "mix" and p["id"] in rotating:
+            queue_id = None if preview else self.player(player or p["player"])
+            mix = await self.compose(p["members"], p["weights"], p["minutes"], p["mood"],
+                                     p["end_mood"], p["name"], rotating_preset=p["id"], preview=preview)
+            if preview:
+                return mix
+            result = await self.play(mix["id"], queue_id)
+            return {**result, "mix_id": mix["id"], "contributions": mix["contributions"]}
+        if preview:
+            raise InvalidDataError("La prévisualisation est réservée aux mix renouvelés.")
         people = [self.member(m) for m in p["members"]]
         queue_id = self.player(player or p["player"])
         if p["kind"] == "flow": return await self.flow(people[0].profile_id, queue_id)
@@ -327,13 +441,39 @@ class FamilyProvider(PluginProvider):
         banned = {tid for person in people for tid,rating in self._state["preferences"].get(person.profile_id,{}).items() if rating == "ban"}
         uris = [t["uri"] for t in tracks if t["id"] not in banned]
         if not uris: raise InvalidDataError("Cette sélection ne contient aucun titre disponible.")
-        await self.mass.player_queues.play_media(queue_id, uris, option=QueueOption.REPLACE)
+        await self._play_playlist(queue_id, uris)
         return {"requested": True, "tracks": len(uris), "speech": ""}
 
     async def control(self, player: str, action: str, volume: int = 20):
         pid = self.player(player)
+        # A named preset can currently be playing as a temporary sync group.
+        # Control its actual queue only when membership matches exactly.
+        if pid.startswith("syncgroup_") and action in ("play", "pause", "stop", "next", "previous"):
+            shared = self._preset_active_queue(pid)
+            if shared and shared != pid:
+                if action == "stop": self._flows.pop(shared, None)
+                await getattr(self.mass.player_queues, action)(shared)
+                return {"requested": True, "speech": ""}
+            getter = getattr(self.mass.players, "get_active_queue", None)
+            if getter and action in ("stop", "pause"):
+                members = self._preset_members(pid)
+                active = [getter(self.mass.players.get_player(m)) for m in members]
+                if any(q and q.queue_id != pid and str(q.state) in ("playing", "paused") for q in active):
+                    # Remove a whole selected floor in one membership change. Otherwise
+                    # leader handover can pick a member we have just stopped.
+                    leaders = {q.queue_id for q in active if q and q.queue_id != pid}
+                    for leader_id in leaders:
+                        selected = [m for m,q in zip(members, active) if q and q.queue_id == leader_id]
+                        await self.mass.players.cmd_set_members(leader_id, player_ids_to_remove=selected)
+                    for member in members:
+                        await self.control(member, action)
+                    return {"requested": True, "speech": ""}
         if action == "stop": self._flows.pop(pid, None)
         if action in ("play", "pause", "stop", "next", "previous"):
+            if action == "play":
+                await self._prepare_playback(pid)
+            elif action in ("stop", "pause", "next", "previous"):
+                await self._isolate_target(pid)
             await getattr(self.mass.player_queues, action)(pid)
         elif action == "volume":
             if not 0 <= volume <= 100: raise InvalidDataError("Volume : 0 à 100 %.")
@@ -342,7 +482,8 @@ class FamilyProvider(PluginProvider):
         return {"requested": True, "speech": ""}
 
     async def compose(self, members: list[str], weights: dict[str, float] | None = None,
-                      minutes: int = 60, mood: str = "", end_mood: str = "", name: str = "Mix familial"):
+                      minutes: int = 60, mood: str = "", end_mood: str = "", name: str = "Mix familial",
+                      rotating_preset: str = "", preview: bool = False):
         if not isinstance(members, list) or not 1 <= len(members) <= 20: raise InvalidDataError("Choisissez les participants.")
         providers = [self.member(m) for m in members]
         if len({p.profile_id for p in providers}) != len(providers): raise InvalidDataError("Un membre apparaît deux fois.")
@@ -352,10 +493,20 @@ class FamilyProvider(PluginProvider):
             mapped_weights[p.profile_label] = (weights or {}).get(original, 1)
             preferences[p.profile_label] = self._state["preferences"].get(p.profile_id, {})
         started = time.monotonic()
-        try: mix = build_mix(catalogs, mapped_weights, preferences, minutes, mood[:80], end_mood[:80], secrets.randbits(32))
+        previous_ids = set()
+        if rotating_preset:
+            previous = next((m for m in reversed(list(self._state["mixes"].values()))
+                             if m.get("preset_id") == rotating_preset), self._state["presets"][rotating_preset])
+            previous_ids = {t["id"] for t in previous["tracks"]}
+        try: mix = build_mix(catalogs, mapped_weights, preferences, minutes, mood[:80], end_mood[:80],
+                             secrets.randbits(32), artist_limit=2 if rotating_preset else 0, previous_ids=previous_ids)
         except ValueError as e: raise InvalidDataError(str(e)) from None
         mix.update({"id": secrets.token_hex(8), "name": name.strip()[:80] or "Mix familial",
                     "members": [p.profile_id for p in providers], "created": int(time.time()), "mood": mood[:80], "end_mood": end_mood[:80]})
+        if rotating_preset:
+            mix["preset_id"] = rotating_preset
+        if preview:
+            return mix
         async with self._lock:
             self._state["mixes"][mix["id"]] = mix
             while len(self._state["mixes"]) > 20: del self._state["mixes"][next(iter(self._state["mixes"]))]
@@ -378,7 +529,7 @@ class FamilyProvider(PluginProvider):
         tracks = [t for t in mix["tracks"] if t["id"] not in bans]
         if not tracks: raise InvalidDataError("Tous les morceaux sont exclus par vos préférences.")
         started = time.monotonic()
-        await self.mass.player_queues.play_media(queue_id, [t["uri"] for t in tracks], option=QueueOption.REPLACE)
+        await self._play_playlist(queue_id, [t["uri"] for t in tracks])
         async with self._lock:
             for member in mix["members"]: self._state["last_mix"][member] = {"mix": mix_id, "queue": queue_id}
             await self._save()
@@ -403,6 +554,7 @@ class FamilyProvider(PluginProvider):
                 banned = {tid for tid, rating in self._state["preferences"].get(p.profile_id, {}).items() if rating == "ban"}
                 if identifiers & expected and not identifiers & banned:
                     destination = self.player(player)
+                    await self._prepare_playback(destination)
                     if destination == previous["queue"]:
                         await self.mass.player_queues.resume(destination)
                     else:
@@ -451,12 +603,51 @@ class FamilyProvider(PluginProvider):
     async def transfer(self, source: str, destination: str):
         a, b = self.player(source), self.player(destination)
         if a == b: return {"requested": False, "speech": ""}
+        await self._prepare_playback(b)
         await self.mass.player_queues.transfer_queue(a, b, auto_play=True)
         return {"requested": True, "speech": "", "note": "Le morceau peut reprendre au début si le lecteur ou le flux ne permet pas le déplacement."}
 
     async def join(self, player: str, leader: str):
         await self.mass.players.cmd_group(self.player(player), self.player(leader))
         return {"requested": True, "speech": ""}
+
+    def _preset_members(self, player_id):
+        players = {p.player_id:p for p in self.mass.players.all_players(False, False)}
+        if not player_id.startswith("syncgroup_"): return [player_id]
+        preset = self.mass.config.get_raw_player_config_value(player_id, "group_members", []) or []
+        return list(dict.fromkeys(pid for pid in preset if pid in players and players[pid].available))
+
+    def _preset_active_queue(self, player_id):
+        getter = getattr(self.mass.players, "get_active_queue", None)
+        if getter is None: return None
+        members = self._preset_members(player_id)
+        if not members: return None
+        queues = [getter(self.mass.players.get_player(pid)) for pid in members]
+        if any(q is None or str(q.state) not in ("playing", "paused") for q in queues): return None
+        if len({q.queue_id for q in queues}) != 1: return None
+        qid = queues[0].queue_id
+        leader = self.mass.players.get_player(qid)
+        if leader is None: return None
+        actual = set(getattr(leader, "state", leader).group_members or [qid])
+        if not qid.startswith("syncgroup_"): actual.add(qid)
+        return qid if actual == set(members) else None
+
+    async def extend(self, source: str, destination: str):
+        """Join the ongoing stream, retaining its queue, clock and Flow session."""
+        source_id, destination_id = self.player(source), self.player(destination)
+        source_player = self.mass.players.get_player(source_id)
+        queue = self.mass.players.get_active_queue(source_player)
+        if queue is None or str(queue.state) != "playing":
+            raise InvalidDataError("Aucune musique en cours sur l’enceinte source.")
+        leader = self.mass.players.get_player(queue.queue_id)
+        if leader is None:
+            raise InvalidDataError("La source musicale actuelle ne permet pas le regroupement.")
+        existing = set(getattr(leader, "state", leader).group_members or []) | {leader.player_id}
+        targets = [pid for pid in self._preset_members(destination_id) if pid not in existing]
+        if targets:
+            await self.mass.players.cmd_set_members(leader.player_id, player_ids_to_add=targets)
+        return {"requested": bool(targets), "speech": "", "source_queue": queue.queue_id,
+                "destination": destination_id, "added": targets}
 
     async def party(self, enabled: bool, player: str = "", hours: int = 4):
         if not 1 <= hours <= 24: raise InvalidDataError("Durée de soirée : 1 à 24 heures.")

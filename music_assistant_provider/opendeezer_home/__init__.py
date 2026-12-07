@@ -28,7 +28,7 @@ from music_assistant_models.media_items import (
 from music_assistant_models.streamdetails import StreamDetails
 from music_assistant.models.music_provider import MusicProvider
 
-__version__ = "0.3.0"
+__version__ = "0.4.20"
 FEATURES = {
     ProviderFeature.SEARCH, ProviderFeature.BROWSE,
     ProviderFeature.LIBRARY_TRACKS, ProviderFeature.LIBRARY_PLAYLISTS,
@@ -95,6 +95,7 @@ class OpenDeezerHomeProvider(MusicProvider):
         cached = self._metadata_cache.get(path) if cacheable else None
         if cached and time.monotonic() < cached[0]:
             self._metadata_cache.move_to_end(path)
+            self._cache_track_batch(path, cached[1], cached[0])
             return copy.deepcopy(cached[1])
         started = time.monotonic()
         try:
@@ -104,9 +105,32 @@ class OpenDeezerHomeProvider(MusicProvider):
             self.request_timings.append({"operation": path.split('/')[0], "ok": False, "ms": round((time.monotonic()-started)*1000)})
             raise
         if cacheable:
-            self._metadata_cache[path] = (time.monotonic()+120, copy.deepcopy(result))
+            expires = time.monotonic()+120
+            self._metadata_cache[path] = (expires, copy.deepcopy(result))
+            self._cache_track_batch(path, result, expires)
             while len(self._metadata_cache)>256: self._metadata_cache.popitem(last=False)
         return result
+
+    def _cache_track_batch(self, path, result, expires):
+        """Reuse full playlist metadata when MA resolves each queued track URI.
+
+        Keep this bounded, account-local and no longer lived than the source list.
+        Playback entitlement and audio URLs are still resolved just in time.
+        """
+        if not (path == "favorites" or (path.startswith("playlists/") and path.endswith("/tracks"))):
+            return
+        if not isinstance(result, list):
+            return
+        for track in result[:128]:
+            if not isinstance(track, dict) or not all(k in track for k in ("ID", "Name", "DurationMS", "Artists")):
+                continue
+            key = "tracks/" + str(track["ID"])
+            existing = self._metadata_cache.get(key)
+            if existing and existing[0] >= expires:
+                continue
+            self._metadata_cache[key] = (expires, copy.deepcopy(track))
+            self._metadata_cache.move_to_end(key)
+        while len(self._metadata_cache)>256: self._metadata_cache.popitem(last=False)
 
     async def _request(self, path: str, method: str = "GET", params=None):
         try:

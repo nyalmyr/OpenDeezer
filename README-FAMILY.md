@@ -1,6 +1,16 @@
-# OpenDeezer Home & Famille 0.4.0
+# OpenDeezer Home & Famille — provider bundle 0.4.20 / bridge 0.4.2
 
 Community extension for **Music Assistant 2.10.9** and Home Assistant, built on [OpenDeezer](https://github.com/Cycl0o0/OpenDeezer). Experimental; not an official Music Assistant or Deezer integration. AGPL-3.0, preserving the upstream license and attribution.
+
+## Install the current source
+
+If a tested `family-…` build is listed under [Releases](https://github.com/nyalmyr/OpenDeezer/releases), download `images.tar.gz` and `SHA256SUMS` from the same release. Run `sha256sum -c SHA256SUMS && docker load -i images.tar.gz` on your Docker host. Otherwise build from source as follows.
+
+On Linux x86-64, clone this repository, enter the checkout and run `sh deploy/build-family.sh` with Docker and Git installed. The script uses only committed files. It runs isolated tests before tagging either image. No Deezer account is required for the build.
+
+Use [the Compose example](deploy/compose.example.yaml) after preparing the private files below. In Portainer leave **Re-pull image** off when deploying local images. A public Git repository alone does not supply a Docker registry. To move the images between hosts, use `docker save local/opendeezer-home:0.4.2 local/music-assistant-opendeezer:0.4.20 | gzip > family-images.tar.gz` and `docker load -i family-images.tar.gz` on the destination. Back up data separately. Never publish private volumes.
+
+This revision adds playlist name matching, mix diversity limits, playback group extension and track fallback. The public card reads Home Assistant floors dynamically. An optional `floors` list of objects with `name` and `rooms` can override the layout. Keep household-specific mappings in your private dashboard.
 
 ## What it does
 
@@ -23,7 +33,7 @@ Community extension for **Music Assistant 2.10.9** and Home Assistant, built on 
 
 ### Install the Home Assistant card
 
-Copy `music_assistant_provider/opendeezer_family/web/family-card.js` to `/config/www/opendeezer/family-card.js` and register `/local/opendeezer/family-card.js?v=0.4.0.2` as a module resource. Add a panel view with `type: custom:opendeezer-family-card`; set `default_player` to a real MA player ID and `player_entities` to a mapping of MA IDs to HA media_player entities. The card calls `script.opendeezer_interface`; the MA token stays on the HA server. Reload the browser after updating.
+Copy `music_assistant_provider/opendeezer_family/web/family-card.js` to `/config/www/opendeezer/family-card.js` and register `/local/opendeezer/family-card.js?v=0.4.20` as a module resource. Add a panel view with `type: custom:opendeezer-family-card`; set `default_player` to a real MA player ID and `players` to a mapping of MA IDs to HA media_player entities. The card calls `script.opendeezer_interface`; the MA token stays on the HA server. Reload the browser after updating.
 
 An optional second HA panel view can embed the existing MA URL as an iframe for full library/settings access. Its session is separate from HA. LAN HTTP was verified; remote HTTPS requires a compatible HTTPS endpoint to avoid mixed content. The primary card needs no direct browser connection to MA.
 
@@ -40,12 +50,7 @@ Feedback is local and does not write likes/history to Deezer. Full-track availab
 Tested with Python 3.14 / MA models 1.1.205 and the MA 2.10.9 base pinned in `deploy/Dockerfile.music-assistant`. A later MA release can change provider/setup APIs: test before upgrading. Build from this branch, not an upstream release archive.
 
 ```sh
-mkdir -p build-home
-CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags='-s -w' -o build-home/opendeezer-home ./cmd/opendeezer-home
-cp deploy/Dockerfile.bridge deploy/Dockerfile.music-assistant build-home/
-cp -R music_assistant_provider build-home/
-docker build -f build-home/Dockerfile.bridge -t local/opendeezer-home:0.4.0 build-home
-docker build -f build-home/Dockerfile.music-assistant -t local/music-assistant-opendeezer:0.4.0 build-home
+sh deploy/build-family.sh
 ```
 
 For ARM64, select `GOARCH=arm64` and a compatible base image. Only AMD64 has been deployed for this version.

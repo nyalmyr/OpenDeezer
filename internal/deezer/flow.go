@@ -41,6 +41,38 @@ func (c *Client) Flow() ([]Track, error) {
 	return nil, nil
 }
 
+// ListeningHistory reads recent plays for the authenticated account across devices.
+func (c *Client) ListeningHistory() ([]Track, error) {
+	if !c.LoggedIn() {
+		return nil, fmt.Errorf("not logged in")
+	}
+	body, err := c.gw("user.getSongsHistory", `{"start":0,"nb":100}`)
+	if err != nil {
+		return nil, err
+	}
+	var page struct {
+		Results struct {
+			Data []struct {
+				gwTrackDTO
+				Type string `json:"__TYPE__"`
+			} `json:"data"`
+		} `json:"results"`
+	}
+	if err := json.Unmarshal(body, &page); err != nil {
+		return nil, err
+	}
+	if page.Results.Data == nil {
+		return nil, fmt.Errorf("missing listening history")
+	}
+	tracks := make([]Track, 0, len(page.Results.Data))
+	for _, entry := range page.Results.Data {
+		if entry.Type == "song" && entry.SngID.String() != "" {
+			tracks = append(tracks, entry.toTrack())
+		}
+	}
+	return tracks, nil
+}
+
 // FlowMore is a semantic alias for Flow. It exists so calling code can
 // express "get the next batch for flow refill" without changing behavior or
 // Flow's signature. The frontend should invoke this (or Flow) when its queue

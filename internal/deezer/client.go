@@ -1166,6 +1166,10 @@ func (c *Client) trackPreview(trackID string) (string, error) {
 // resolveMediaURL are retried inside the resolver and, if still failing,
 // returned as-is — a premium user never gets a 30 s clip during a CDN hiccup.
 func (c *Client) PrepareStream(trackID string) (*StreamPlan, error) {
+	return c.prepareStream(trackID, true)
+}
+
+func (c *Client) prepareStream(trackID string, allowReplacement bool) (*StreamPlan, error) {
 	if !c.LoggedIn() {
 		return nil, fmt.Errorf("not logged in")
 	}
@@ -1189,6 +1193,14 @@ func (c *Client) PrepareStream(trackID string) (*StreamPlan, error) {
 		}
 		err = mErr // entitlement rejection: allow preview fallback below
 	}
+	// Old playlist IDs may refer to a removed edition of an available recording.
+	// Relink only when public metadata confirms removal and an identical ISRC.
+	// The replacement still goes through this account's normal entitlement check.
+	if allowReplacement && errors.Is(err, ErrNoFullMedia) {
+		if replacement := c.playableRecordingID(trackID); replacement != "" {
+			return c.prepareStream(replacement, false)
+		}
+	}
 	// Fallback: the public 30-second preview (unencrypted). Encrypted == false
 	// so the player and downloader stream it straight through, no Blowfish.
 	if prev, pErr := c.trackPreview(trackID); pErr == nil && prev != "" {
@@ -1198,6 +1210,31 @@ func (c *Client) PrepareStream(trackID string) (*StreamPlan, error) {
 		return nil, err
 	}
 	return nil, fmt.Errorf("no media source (track unavailable for this account)")
+}
+
+// playableRecordingID never guesses from title/artist or loops across editions.
+// A readable original rejected by the account is not eligible for replacement.
+func (c *Client) playableRecordingID(trackID string) string {
+	type availability struct {
+		ID       json.Number `json:"id"`
+		ISRC     string      `json:"isrc"`
+		Readable *bool       `json:"readable"`
+	}
+	b, err := c.restGet("/track/" + url.PathEscape(trackID))
+	var original availability
+	if err != nil || json.Unmarshal(b, &original) != nil || original.ISRC == "" || original.Readable == nil || *original.Readable {
+		return ""
+	}
+	b, err = c.restGet("/track/isrc:" + url.PathEscape(original.ISRC))
+	var alternative availability
+	if err != nil || json.Unmarshal(b, &alternative) != nil || alternative.ISRC != original.ISRC || alternative.Readable == nil || !*alternative.Readable {
+		return ""
+	}
+	id := alternative.ID.String()
+	if id == "" || id == "0" || id == trackID {
+		return ""
+	}
+	return id
 }
 
 // PrepareStreamCached returns a playable *StreamPlan sourced from cached

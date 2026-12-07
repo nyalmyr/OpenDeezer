@@ -90,7 +90,7 @@ func main() {
 		defer cancel()
 		_ = server.Shutdown(c)
 	}()
-	fmt.Println("OpenDeezer Home 0.3.0 ready; credentials and request paths are not logged")
+	fmt.Println("OpenDeezer Home 0.4.2 ready; credentials and request paths are not logged")
 	if e = server.ListenAndServe(); e != nil && e != http.ErrServerClosed {
 		fatal("listener failed")
 	}

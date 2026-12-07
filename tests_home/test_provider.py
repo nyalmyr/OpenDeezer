@@ -1,5 +1,6 @@
 """Run against the installed MA models; all HTTP traffic here is simulated."""
 import asyncio
+import copy
 import json
 import unittest
 from types import SimpleNamespace
@@ -17,7 +18,7 @@ class Response:
         self.data,self.status,self.content=data,status,self
     async def __aenter__(self):return self
     async def __aexit__(self,*args):pass
-    async def json(self):return self.data
+    async def json(self):return copy.deepcopy(self.data)
     async def iter_chunked(self,n):
         yield b"mp3data"
 
@@ -47,6 +48,32 @@ async def make(name="Alice"):
     return p,session,values
 
 class ProviderTests(unittest.IsolatedAsyncioTestCase):
+    async def test_playlist_metadata_is_reused_for_queue_tracks(self):
+        p,s,_=await make()
+        raw=await p._api('playlists/42/tracks')
+        raw[0]['Name']='Caller mutation'
+        s.calls.clear()
+        self.assertEqual((await p.get_track('123')).name,'Test')
+        self.assertFalse(s.calls, 'Queue must not refetch metadata already returned by the playlist')
+
+    async def test_batch_cache_is_private_bounded_and_expires(self):
+        import time
+        a,sa,_=await make('Alice');b,sb,_=await make('Bob')
+        await a._api('favorites')
+        sb.calls.clear();await b.get_track('123')
+        self.assertEqual(len(sb.calls),1, 'Never populate a different account cache')
+        a._metadata_cache['tracks/123']=(time.monotonic()-1,dict(TRACK,Name='Expired'))
+        sa.calls.clear();self.assertEqual((await a.get_track('123')).name,'Test')
+        self.assertEqual(len(sa.calls),1)
+        from unittest.mock import AsyncMock
+        a._request=AsyncMock(return_value=[dict(TRACK,ID=str(i)) for i in range(1000)])
+        await a._api('playlists/99/tracks')
+        self.assertLessEqual(len(a._metadata_cache),256)
+        self.assertTrue('tracks/0' in a._metadata_cache)
+        a._metadata_cache.pop('tracks/0')
+        await a._api('playlists/99/tracks')
+        self.assertTrue('tracks/0' in a._metadata_cache, 'Cached playlist must repopulate evicted track metadata')
+
     async def test_real_models_and_library(self):
         p,s,_=await make(); tracks=[x async for x in p.get_library_tracks()]
         self.assertEqual(tracks[0].duration,181)

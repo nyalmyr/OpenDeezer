@@ -1,6 +1,6 @@
 # Household Music Assistant extension
 
-See [OpenDeezer Home & Famille 0.3.0](README-FAMILY.md) for the multi-account provider, weighted mixes, management UI, browser companion and Home Assistant installation.
+See [OpenDeezer Home & Famille (Music Assistant 0.4.20 extension, bridge 0.4.2)](README-FAMILY.md) for the multi-account provider, weighted mixes, management UI, browser companion and Home Assistant installation. Build both Linux images with `sh deploy/build-family.sh` from a clean checkout. The `local/` names refer to images built on your Docker host.
 
 ---
 

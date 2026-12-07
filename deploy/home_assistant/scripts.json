@@ -1,7 +1,7 @@
 {
   "opendeezer_profils": {
-    "alias": "Musique familiale — comptes disponibles",
-    "description": "Consulter les personnes et lecteurs disponibles avant une demande ambiguë. Lecture seule.",
+    "alias": "Musique familiale â€” comptes disponibles",
+    "description": "Consulter les personnes et lecteurs disponibles avant une demande ambiguÃ«. Lecture seule.",
     "mode": "queued",
     "max": 4,
     "fields": {},
@@ -31,7 +31,7 @@
             }
           },
           {
-            "stop": "Échec de la demande musicale",
+            "stop": "Ã‰chec de la demande musicale",
             "response_variable": "failure"
           }
         ]
@@ -42,7 +42,7 @@
         }
       },
       {
-        "stop": "Action musicale terminée",
+        "stop": "Action musicale terminÃ©e",
         "response_variable": "result"
       }
     ]
@@ -65,12 +65,11 @@
         }
       },
       "lecteur": {
-        "description": "Pièce ou groupe demandé, par exemple salon ou Partout. Ne pas choisir une autre pièce.",
-        "required": false,
+        "description": "Identifiant Music Assistant de la destination demandée, sinon celui du CONTEXTE VOCAL ACTUEL. Aucun salon ou groupe par défaut.",
+        "required": true,
         "selector": {
           "text": {}
-        },
-        "default": "salon"
+        }
       },
       "minutes": {
         "description": "Durée en minutes.",
@@ -111,10 +110,29 @@
     },
     "sequence": [
       {
+        "if": [
+          "{{ lecteur is not defined or lecteur is not string or lecteur | trim | length == 0 }}"
+        ],
+        "then": [
+          {
+            "variables": {
+              "failure": {
+                "success": false,
+                "error": "La pièce de destination manque. Utilise le lecteur du contexte vocal actuel, ou demande la pièce si ce contexte est absent."
+              }
+            }
+          },
+          {
+            "stop": "Destination musicale manquante",
+            "response_variable": "failure"
+          }
+        ]
+      },
+      {
         "action": "rest_command.opendeezer_family",
         "data": {
           "operation": "start",
-          "parameters": "{{ {'members': membres, 'player': lecteur | default('salon', true), 'minutes': minutes | default(60) | int, 'mood': ambiance | default('', true), 'end_mood': fin_ambiance | default('', true), 'weights': poids | default({})} }}"
+          "parameters": "{{ {'members': membres, 'player': lecteur, 'minutes': minutes | default(60) | int, 'mood': ambiance | default('', true), 'end_mood': fin_ambiance | default('', true), 'weights': poids | default({})} }}"
         },
         "response_variable": "family_reply"
       },
@@ -129,8 +147,8 @@
           {
             "variables": {
               "failure": {
-                "success": false,
-                "error": "{{ family_reply.content.get('message', family_reply.content.get('error', 'Service musical indisponible')) if family_reply.content is mapping else family_reply.content | string | truncate(300) }}"
+                "error": "{{ family_reply.content.get('message', family_reply.content.get('error', 'Service musical indisponible')) if family_reply.content is mapping else family_reply.content | string | truncate(300) }}",
+                "success": false
               }
             }
           },
@@ -165,20 +183,38 @@
         }
       },
       "lecteur": {
-        "description": "Pièce ou groupe demandé, par exemple salon ou Partout. Ne pas choisir une autre pièce.",
-        "required": false,
+        "description": "Identifiant Music Assistant de la destination demandée, sinon celui du CONTEXTE VOCAL ACTUEL. Aucun salon ou groupe par défaut.",
+        "required": true,
         "selector": {
           "text": {}
-        },
-        "default": "salon"
+        }
       }
     },
     "sequence": [
       {
+        "if": [
+          "{{ lecteur is not defined or lecteur is not string or lecteur | trim | length == 0 }}"
+        ],
+        "then": [
+          {
+            "variables": {
+              "failure": {
+                "success": false,
+                "error": "La pièce de destination manque. Utilise le lecteur du contexte vocal actuel, ou demande la pièce si ce contexte est absent."
+              }
+            }
+          },
+          {
+            "stop": "Destination musicale manquante",
+            "response_variable": "failure"
+          }
+        ]
+      },
+      {
         "action": "rest_command.opendeezer_family",
         "data": {
           "operation": "resume",
-          "parameters": "{{ {'member': membre, 'player': lecteur | default('salon', true)} }}"
+          "parameters": "{{ {'member': membre, 'player': lecteur} }}"
         },
         "response_variable": "family_reply"
       },
@@ -193,8 +229,8 @@
           {
             "variables": {
               "failure": {
-                "success": false,
-                "error": "{{ family_reply.content.get('message', family_reply.content.get('error', 'Service musical indisponible')) if family_reply.content is mapping else family_reply.content | string | truncate(300) }}"
+                "error": "{{ family_reply.content.get('message', family_reply.content.get('error', 'Service musical indisponible')) if family_reply.content is mapping else family_reply.content | string | truncate(300) }}",
+                "success": false
               }
             }
           },
@@ -243,20 +279,38 @@
         }
       },
       "lecteur": {
-        "description": "Pièce ou groupe demandé, par exemple salon ou Partout. Ne pas choisir une autre pièce.",
-        "required": false,
+        "description": "Identifiant Music Assistant de la destination demandée, sinon celui du CONTEXTE VOCAL ACTUEL. Aucun salon ou groupe par défaut.",
+        "required": true,
         "selector": {
           "text": {}
-        },
-        "default": "salon"
+        }
       }
     },
     "sequence": [
       {
+        "if": [
+          "{{ lecteur is not defined or lecteur is not string or lecteur | trim | length == 0 }}"
+        ],
+        "then": [
+          {
+            "variables": {
+              "failure": {
+                "success": false,
+                "error": "La pièce de destination manque. Utilise le lecteur du contexte vocal actuel, ou demande la pièce si ce contexte est absent."
+              }
+            }
+          },
+          {
+            "stop": "Destination musicale manquante",
+            "response_variable": "failure"
+          }
+        ]
+      },
+      {
         "action": "rest_command.opendeezer_family",
         "data": {
           "operation": "feedback",
-          "parameters": "{{ {'member': membre, 'rating': avis, 'player': lecteur | default('salon', true)} }}"
+          "parameters": "{{ {'member': membre, 'rating': avis, 'player': lecteur} }}"
         },
         "response_variable": "family_reply"
       },
@@ -271,8 +325,8 @@
           {
             "variables": {
               "failure": {
-                "success": false,
-                "error": "{{ family_reply.content.get('message', family_reply.content.get('error', 'Service musical indisponible')) if family_reply.content is mapping else family_reply.content | string | truncate(300) }}"
+                "error": "{{ family_reply.content.get('message', family_reply.content.get('error', 'Service musical indisponible')) if family_reply.content is mapping else family_reply.content | string | truncate(300) }}",
+                "success": false
               }
             }
           },
@@ -300,20 +354,38 @@
     "max": 4,
     "fields": {
       "lecteur": {
-        "description": "Pièce ou groupe demandé, par exemple salon ou Partout. Ne pas choisir une autre pièce.",
-        "required": false,
+        "description": "Identifiant Music Assistant de la destination demandée, sinon celui du CONTEXTE VOCAL ACTUEL. Aucun salon ou groupe par défaut.",
+        "required": true,
         "selector": {
           "text": {}
-        },
-        "default": "salon"
+        }
       }
     },
     "sequence": [
       {
+        "if": [
+          "{{ lecteur is not defined or lecteur is not string or lecteur | trim | length == 0 }}"
+        ],
+        "then": [
+          {
+            "variables": {
+              "failure": {
+                "success": false,
+                "error": "La pièce de destination manque. Utilise le lecteur du contexte vocal actuel, ou demande la pièce si ce contexte est absent."
+              }
+            }
+          },
+          {
+            "stop": "Destination musicale manquante",
+            "response_variable": "failure"
+          }
+        ]
+      },
+      {
         "action": "rest_command.opendeezer_family",
         "data": {
           "operation": "explain",
-          "parameters": "{{ {'player': lecteur | default('salon', true)} }}"
+          "parameters": "{{ {'player': lecteur} }}"
         },
         "response_variable": "family_reply"
       },
@@ -328,8 +400,8 @@
           {
             "variables": {
               "failure": {
-                "success": false,
-                "error": "{{ family_reply.content.get('message', family_reply.content.get('error', 'Service musical indisponible')) if family_reply.content is mapping else family_reply.content | string | truncate(300) }}"
+                "error": "{{ family_reply.content.get('message', family_reply.content.get('error', 'Service musical indisponible')) if family_reply.content is mapping else family_reply.content | string | truncate(300) }}",
+                "success": false
               }
             }
           },
@@ -351,20 +423,20 @@
     ]
   },
   "opendeezer_deplacer": {
-    "alias": "Musique familiale — déplacer la musique",
-    "description": "Transférer la file musicale d'une pièce vers une autre, en utilisant Music Assistant. Pas de confirmation vocale après réussite. Une destination sans enceinte est une erreur.",
+    "alias": "Musique familiale â€” dÃ©placer la musique",
+    "description": "TransfÃ©rer la file musicale d'une piÃ¨ce vers une autre, en utilisant Music Assistant. Pas de confirmation vocale aprÃ¨s rÃ©ussite. Une destination sans enceinte est une erreur.",
     "mode": "queued",
     "max": 4,
     "fields": {
       "source": {
-        "description": "Pièce où la musique joue actuellement.",
+        "description": "PiÃ¨ce oÃ¹ la musique joue actuellement.",
         "required": true,
         "selector": {
           "text": {}
         }
       },
       "destination": {
-        "description": "Pièce ou groupe de destination explicitement demandé.",
+        "description": "PiÃ¨ce ou groupe de destination explicitement demandÃ©.",
         "required": true,
         "selector": {
           "text": {}
@@ -397,7 +469,7 @@
             }
           },
           {
-            "stop": "Échec de la demande musicale",
+            "stop": "Ã‰chec de la demande musicale",
             "response_variable": "failure"
           }
         ]
@@ -408,14 +480,14 @@
         }
       },
       {
-        "stop": "Action musicale terminée",
+        "stop": "Action musicale terminÃ©e",
         "response_variable": "result"
       }
     ]
   },
   "opendeezer_interface": {
-    "alias": "Musique — interface tablette",
-    "description": "Passerelle des commandes de la carte Musique en famille. Non exposée à Assist.",
+    "alias": "Musique â€” interface tablette",
+    "description": "Passerelle des commandes de la carte Musique en famille. Non exposÃ©e Ã  Assist.",
     "mode": "queued",
     "max": 4,
     "fields": {
@@ -457,7 +529,7 @@
             }
           },
           {
-            "stop": "Échec de la demande musicale",
+            "stop": "Ã‰chec de la demande musicale",
             "response_variable": "failure"
           }
         ]
@@ -468,7 +540,7 @@
         }
       },
       {
-        "stop": "Action musicale terminée",
+        "stop": "Action musicale terminÃ©e",
         "response_variable": "result"
       }
     ]
@@ -494,19 +566,38 @@
         }
       },
       "lecteur": {
-        "default": "salon",
-        "description": "Pièce explicitement demandée, salon par défaut.",
+        "description": "Identifiant Music Assistant de la destination demandée, sinon celui du CONTEXTE VOCAL ACTUEL. Aucun salon ou groupe par défaut.",
         "selector": {
           "text": {}
-        }
+        },
+        "required": true
       }
     },
     "sequence": [
       {
+        "if": [
+          "{{ lecteur is not defined or lecteur is not string or lecteur | trim | length == 0 }}"
+        ],
+        "then": [
+          {
+            "variables": {
+              "failure": {
+                "success": false,
+                "error": "La pièce de destination manque. Utilise le lecteur du contexte vocal actuel, ou demande la pièce si ce contexte est absent."
+              }
+            }
+          },
+          {
+            "stop": "Destination musicale manquante",
+            "response_variable": "failure"
+          }
+        ]
+      },
+      {
         "action": "rest_command.opendeezer_family",
         "data": {
           "parameters": {
-            "player": "{{ lecteur | default('salon',true) }}",
+            "player": "{{ lecteur }}",
             "preview": "{{ verifier_seulement | default(false) }}",
             "member": "{{ membre }}"
           },
@@ -548,8 +639,8 @@
     ]
   },
   "opendeezer_playlist_personnelle": {
-    "alias": "Musique — playlist sur le compte demandé",
-    "description": "Lancer une playlist par son nom en utilisant exclusivement le compte de la personne citée. Exemple : mets la playlist Pop Rock 2010 de Alice, ou la playlist de Alice Pop Rock 2010. Prénom obligatoire. Ne jamais utiliser la recherche musicale globale pour cette demande. Signaler erreur/ambiguïté, aucun autre compte en secours.",
+    "alias": "Deezer — jouer une playlist ou un artiste",
+    "description": "Lecture Deezer sur le compte d’écoute choisi. Pour un thème ou une playlist générale, chercher dans le catalogue Deezer. Pour une sélection explicitement enregistrée, utiliser personnelle. Pour une demande selon les écoutes, utiliser recommandations (Flow). Pour un interprète, artiste. Utiliser le lecteur de l’enceinte source et poser la question de compte renvoyée si nécessaire.",
     "mode": "queued",
     "max": 4,
     "fields": {
@@ -562,37 +653,694 @@
       },
       "nom": {
         "required": true,
-        "description": "Titre exact de la playlist, sans le prénom du membre.",
+        "description": "Titre, thème de playlist ou nom de l’artiste tel que prononcé.",
         "selector": {
           "text": {}
         }
       },
       "membre": {
-        "required": true,
-        "description": "Prénom explicitement demandé, jamais un autre compte.",
+        "description": "Compte Deezer explicitement choisi dans cet échange. Laisser vide sinon pour obtenir les choix.",
+        "default": "",
         "selector": {
           "text": {}
         }
       },
       "lecteur": {
-        "default": "salon",
-        "description": "Pièce explicitement demandée, salon par défaut.",
+        "description": "Identifiant Music Assistant de la pièce explicitement demandée, sinon celui de CONTEXTE VOCAL ACTUEL. Aucun salon ou groupe par défaut.",
         "selector": {
           "text": {}
+        },
+        "required": true
+      },
+      "type_recherche": {
+        "description": "playlist = catalogue public et éditorial par nom ou ambiance ; personnelle = playlist ou sélection enregistrée ; recommandations = Flow personnalisé selon les écoutes ; artiste = titres crédités.",
+        "default": "playlist",
+        "selector": {
+          "select": {
+            "options": [
+              "playlist",
+              "artiste",
+              "personnelle",
+              "recommandations"
+            ]
+          }
         }
       }
     },
     "sequence": [
       {
+        "if": [
+          "{{ lecteur is not defined or lecteur is not string or lecteur | trim | length == 0 }}"
+        ],
+        "then": [
+          {
+            "variables": {
+              "failure": {
+                "success": false,
+                "error": "La pièce de destination manque. Utilise le lecteur du contexte vocal actuel, ou demande la pièce si ce contexte est absent."
+              }
+            }
+          },
+          {
+            "stop": "Destination musicale manquante",
+            "response_variable": "failure"
+          }
+        ]
+      },
+      {
+        "variables": {
+          "demande": "{{ nom|default('')|trim }}",
+          "genre": "{{ type_recherche|default('playlist')|lower|trim }}"
+        }
+      },
+      {
+        "if": [
+          {
+            "condition": "template",
+            "value_template": "{{ not demande or demande|length>160 or genre not in ['playlist','artiste','personnelle','recommandations'] }}"
+          }
+        ],
+        "then": [
+          {
+            "variables": {
+              "reponse": {
+                "success": false,
+                "error": "Précise un titre, un thème de playlist ou un artiste."
+              }
+            }
+          },
+          {
+            "stop": "Précise un titre, un thème de playlist ou un artiste.",
+            "response_variable": "reponse"
+          }
+        ]
+      },
+      {
+        "action": "rest_command.opendeezer_family",
+        "data": {
+          "operation": "status",
+          "parameters": {}
+        },
+        "response_variable": "etat"
+      },
+      {
+        "if": [
+          {
+            "condition": "template",
+            "value_template": "{{ etat.status != 200 or etat.content is not mapping }}"
+          }
+        ],
+        "then": [
+          {
+            "variables": {
+              "reponse": {
+                "success": false,
+                "error": "Music Assistant est indisponible."
+              }
+            }
+          },
+          {
+            "stop": "Music Assistant est indisponible.",
+            "response_variable": "reponse"
+          }
+        ]
+      },
+      {
+        "variables": {
+          "comptes": "{{ etat.content.members|default([]) }}",
+          "matches": "{{ etat.content.members|selectattr('label','defined')|selectattr('instance_id','defined')|list }}"
+        }
+      },
+      {
+        "variables": {
+          "admissibles": "{% set ns=namespace(items=[]) %}{% for p in matches %}{% if not membre|default('')|trim or membre|default('')|slugify in [p.label|slugify,p.id|slugify] %}{% set ns.items=ns.items+[p] %}{% endif %}{% endfor %}{{ ns.items }}"
+        }
+      },
+      {
+        "if": [
+          {
+            "condition": "template",
+            "value_template": "{{ admissibles|length != 1 }}"
+          }
+        ],
+        "then": [
+          {
+            "variables": {
+              "reponse": {
+                "success": false,
+                "needs_account": true,
+                "question": "{{ 'Sur quel compte Deezer : ' ~ (comptes|map(attribute='label')|join(', ')) ~ ' ?' if comptes else 'Aucun compte Deezer disponible.' }}",
+                "nom": "{{ demande }}",
+                "lecteur": "{{ lecteur }}",
+                "type_recherche": "{{ genre }}"
+              }
+            }
+          },
+          {
+            "stop": "Choix du compte Deezer",
+            "response_variable": "reponse"
+          }
+        ]
+      },
+      {
+        "variables": {
+          "profil": "{{ admissibles[0] }}",
+          "dest": "{% set n=namespace(p=[]) %}{% for p in etat.content.players %}{% if lecteur in [p.id,p.label] or lecteur|slugify==p.label|slugify %}{% set n.p=n.p+[p] %}{% endif %}{% endfor %}{{ n.p }}"
+        }
+      },
+      {
+        "variables": {
+          "cibles": "{% set ns=namespace(es=[]) %}{% for e in integration_entities('music_assistant')|select('match','^media_player[.]')|select('has_value') %}{% if e==lecteur or (dest|length==1 and (device_attr(e,'name')|slugify==dest[0].label|slugify or (state_attr(e,'active_queue')==dest[0].id and state_attr(e,'mass_player_type')=='group'))) %}{% set ns.es=ns.es+[e] %}{% endif %}{% endfor %}{{ ns.es }}"
+        }
+      },
+      {
+        "if": [
+          {
+            "condition": "template",
+            "value_template": "{{ cibles|length != 1 }}"
+          }
+        ],
+        "then": [
+          {
+            "variables": {
+              "reponse": {
+                "success": false,
+                "error": "Lecteur Music Assistant absent ou ambigu dans cette pièce."
+              }
+            }
+          },
+          {
+            "stop": "Lecteur Music Assistant absent ou ambigu dans cette pièce.",
+            "response_variable": "reponse"
+          }
+        ]
+      },
+      {
+        "variables": {
+          "cible": "{{ cibles[0] }}",
+          "entree_ma": "{{ config_entry_id(cibles[0]) }}",
+          "player_key": "{{ dest[0].id if dest|length==1 else device_attr(cibles[0],'name') }}"
+        }
+      },
+      {
+        "if": [
+          {
+            "condition": "template",
+            "value_template": "{{ genre == 'recommandations' }}"
+          }
+        ],
+        "then": [
+          {
+            "action": "script.opendeezer_flow",
+            "data": {
+              "membre": "{{ profil.label }}",
+              "lecteur": "{{ player_key }}",
+              "verifier_seulement": "{{ verifier_seulement | default(false) | bool }}"
+            },
+            "response_variable": "flow"
+          },
+          {
+            "stop": "Résultat du Flow Deezer",
+            "response_variable": "flow"
+          }
+        ]
+      },
+      {
+        "if": [
+          {
+            "condition": "template",
+            "value_template": "{{ genre == 'personnelle' or (genre == 'playlist' and demande|slugify in (etat.content.presets|default([])|map(attribute='name')|map('slugify')|list)) }}"
+          }
+        ],
+        "then": [
+          {
+            "action": "rest_command.opendeezer_family",
+            "data": {
+              "operation": "playlist_play",
+              "parameters": {
+                "name": "{{ demande }}",
+                "member": "{{ profil.label }}",
+                "player": "{{ player_key }}",
+                "preview": true
+              }
+            },
+            "response_variable": "avant"
+          },
+          {
+            "if": [
+              {
+                "condition": "template",
+                "value_template": "{{ avant.status == 200 and avant.content is mapping and (avant.content.source|default('') in ['saved_selection','saved_shortcut','personal_library']) }}"
+              }
+            ],
+            "then": [
+              {
+                "if": [
+                  {
+                    "condition": "template",
+                    "value_template": "{{ verifier_seulement|default(false)|bool }}"
+                  }
+                ],
+                "then": [
+                  {
+                    "variables": {
+                      "reponse": "{{ avant.content }}"
+                    }
+                  },
+                  {
+                    "stop": "Sélection vérifiée",
+                    "response_variable": "reponse"
+                  }
+                ]
+              },
+              {
+                "action": "rest_command.opendeezer_family",
+                "data": {
+                  "operation": "playlist_play",
+                  "parameters": {
+                    "name": "{{ demande }}",
+                    "member": "{{ profil.label }}",
+                    "player": "{{ player_key }}",
+                    "preview": false
+                  }
+                },
+                "response_variable": "lu"
+              },
+              {
+                "if": [
+                  {
+                    "condition": "template",
+                    "value_template": "{{ lu.status != 200 }}"
+                  }
+                ],
+                "then": [
+                  {
+                    "variables": {
+                      "reponse": {
+                        "success": false,
+                        "error": "{{ lu.content.message|default('Échec de la lecture Deezer.') }}"
+                      }
+                    }
+                  },
+                  {
+                    "stop": "Échec de la lecture",
+                    "response_variable": "reponse"
+                  }
+                ]
+              },
+              {
+                "variables": {
+                  "reponse": "{{ lu.content }}"
+                }
+              },
+              {
+                "stop": "Lecture demandée",
+                "response_variable": "reponse"
+              }
+            ]
+          },
+          {
+            "if": [
+              {
+                "condition": "template",
+                "value_template": "{{ avant.status != 200 and 'je ne trouve pas cette playlist' not in (avant.content|string|lower) }}"
+              }
+            ],
+            "then": [
+              {
+                "variables": {
+                  "reponse": {
+                    "success": false,
+                    "error": "{{ avant.content.message|default(avant.content.error|default('Recherche personnelle indisponible.')) if avant.content is mapping else avant.content|string|truncate(180) }}"
+                  }
+                }
+              },
+              {
+                "stop": "Recherche en échec",
+                "response_variable": "reponse"
+              }
+            ]
+          },
+          {
+            "if": [
+              {
+                "condition": "template",
+                "value_template": "{{ genre == 'personnelle' }}"
+              }
+            ],
+            "then": [
+              {
+                "variables": {
+                  "resultat": {
+                    "success": false,
+                    "error": "Je ne trouve pas cette sélection enregistrée sur le compte choisi."
+                  }
+                }
+              },
+              {
+                "stop": "Sélection personnelle indisponible",
+                "response_variable": "resultat"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "action": "music_assistant.search",
+        "data": {
+          "config_entry_id": "{{ entree_ma }}",
+          "name": "{{ demande }}",
+          "media_type": "{{ ['track'] if genre == 'artiste' else ['playlist'] }}",
+          "limit": 100
+        },
+        "response_variable": "catalogue"
+      },
+      {
+        "variables": {
+          "choix": "{% set ns=namespace(best='',title='',score=-1,tracks=[],names=[]) %}\n{% set mots=(demande|slugify).split('_') | reject('in',['de','du','des','le','la','les','un','une','pour','en','entre','avec','pendant','et','mes','ma','mon','the','of','and','a','à']) | list %}\n{% if genre=='artiste' %}{% for t in catalogue.tracks|default([]) if t.uri.startswith(profil.instance_id ~ '://track/') %}{% if demande|slugify in t.artists|map(attribute='name')|map('slugify')|list and t.uri not in ns.tracks %}{% set ns.tracks=ns.tracks+[t.uri] %}{% endif %}{% endfor %}\n{% else %}{% for t in catalogue.playlists|default([]) if t.uri.startswith(profil.instance_id ~ '://playlist/') %}{% set titre=t.name.split(' · ',1)[-1] %}{% set tokens=(titre|slugify).split('_') %}{% set commun=mots|select('in',tokens)|list %}{% set score=100 if titre|slugify==demande|slugify else ((commun|length)/(mots|length) if mots else 0) %}\n{% if commun and score>ns.score and (score>=0.75 or mots[0] in commun) %}{% set ns.best=t.uri %}{% set ns.title=titre %}{% set ns.score=score %}{% endif %}{% endfor %}{% endif %}{{ {'uris':ns.tracks if genre=='artiste' else ([ns.best] if ns.best else []),'titre':demande if genre=='artiste' else ns.title} }}"
+        }
+      },
+      {
+        "if": [
+          {
+            "condition": "template",
+            "value_template": "{{ not choix.uris and genre=='playlist' and demande.split()|length>1 }}"
+          }
+        ],
+        "then": [
+          {
+            "variables": {
+              "requete_courte": "{% set termes=(demande | slugify).split('_') | reject('in',['de','du','des','le','la','les','un','une','pour','en','et','entre','avec','pendant','a','the','of','and']) | list %}{{ termes[:2] | join(' ') if termes|length >= 2 else '' }}"
+            }
+          },
+          {
+            "if": [
+              {
+                "condition": "template",
+                "value_template": "{{ requete_courte and requete_courte != demande }}"
+              }
+            ],
+            "then": [
+              {
+                "action": "music_assistant.search",
+                "data": {
+                  "config_entry_id": "{{ entree_ma }}",
+                  "name": "{{ requete_courte }}",
+                  "media_type": "{{ ['track'] if genre == 'artiste' else ['playlist'] }}",
+                  "limit": 100
+                },
+                "response_variable": "catalogue"
+              },
+              {
+                "variables": {
+                  "choix": "{% set ns=namespace(best='',title='',score=-1,tracks=[],names=[]) %}\n{% set mots=(demande|slugify).split('_') | reject('in',['de','du','des','le','la','les','un','une','pour','en','entre','avec','pendant','et','mes','ma','mon','the','of','and','a','à']) | list %}\n{% if genre=='artiste' %}{% for t in catalogue.tracks|default([]) if t.uri.startswith(profil.instance_id ~ '://track/') %}{% if demande|slugify in t.artists|map(attribute='name')|map('slugify')|list and t.uri not in ns.tracks %}{% set ns.tracks=ns.tracks+[t.uri] %}{% endif %}{% endfor %}\n{% else %}{% for t in catalogue.playlists|default([]) if t.uri.startswith(profil.instance_id ~ '://playlist/') %}{% set titre=t.name.split(' · ',1)[-1] %}{% set tokens=(titre|slugify).split('_') %}{% set commun=mots|select('in',tokens)|list %}{% set score=100 if titre|slugify==demande|slugify else ((commun|length)/(mots|length) if mots else 0) %}\n{% if commun and score>ns.score and (score>=0.75 or mots[0] in commun) %}{% set ns.best=t.uri %}{% set ns.title=titre %}{% set ns.score=score %}{% endif %}{% endfor %}{% endif %}{{ {'uris':ns.tracks if genre=='artiste' else ([ns.best] if ns.best else []),'titre':demande if genre=='artiste' else ns.title} }}"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "if": [
+          {
+            "condition": "template",
+            "value_template": "{{ not choix.uris and genre=='playlist' and demande.split()|length>1 }}"
+          }
+        ],
+        "then": [
+          {
+            "variables": {
+              "requete_courte": "{{ demande | regex_replace('(?i)\\\\b(pour|avec|pendant|entre)\\\\b.*$', '') | trim }}"
+            }
+          },
+          {
+            "if": [
+              {
+                "condition": "template",
+                "value_template": "{{ requete_courte and requete_courte != demande }}"
+              }
+            ],
+            "then": [
+              {
+                "action": "music_assistant.search",
+                "data": {
+                  "config_entry_id": "{{ entree_ma }}",
+                  "name": "{{ requete_courte }}",
+                  "media_type": "{{ ['track'] if genre == 'artiste' else ['playlist'] }}",
+                  "limit": 100
+                },
+                "response_variable": "catalogue"
+              },
+              {
+                "variables": {
+                  "choix": "{% set ns=namespace(best='',title='',score=-1,tracks=[],names=[]) %}\n{% set mots=(demande|slugify).split('_') | reject('in',['de','du','des','le','la','les','un','une','pour','en','entre','avec','pendant','et','mes','ma','mon','the','of','and','a','à']) | list %}\n{% if genre=='artiste' %}{% for t in catalogue.tracks|default([]) if t.uri.startswith(profil.instance_id ~ '://track/') %}{% if demande|slugify in t.artists|map(attribute='name')|map('slugify')|list and t.uri not in ns.tracks %}{% set ns.tracks=ns.tracks+[t.uri] %}{% endif %}{% endfor %}\n{% else %}{% for t in catalogue.playlists|default([]) if t.uri.startswith(profil.instance_id ~ '://playlist/') %}{% set titre=t.name.split(' · ',1)[-1] %}{% set tokens=(titre|slugify).split('_') %}{% set commun=mots|select('in',tokens)|list %}{% set score=100 if titre|slugify==demande|slugify else ((commun|length)/(mots|length) if mots else 0) %}\n{% if commun and score>ns.score and (score>=0.75 or mots[0] in commun) %}{% set ns.best=t.uri %}{% set ns.title=titre %}{% set ns.score=score %}{% endif %}{% endfor %}{% endif %}{{ {'uris':ns.tracks if genre=='artiste' else ([ns.best] if ns.best else []),'titre':demande if genre=='artiste' else ns.title} }}"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "if": [
+          {
+            "condition": "template",
+            "value_template": "{{ choix.uris|length == 0 }}"
+          }
+        ],
+        "then": [
+          {
+            "variables": {
+              "reponse": {
+                "success": false,
+                "error": "Aucun résultat Deezer suffisamment proche pour cette recherche sur le compte choisi."
+              }
+            }
+          },
+          {
+            "stop": "Aucun résultat Deezer suffisamment proche pour cette recherche sur le compte choisi.",
+            "response_variable": "reponse"
+          }
+        ]
+      },
+      {
+        "variables": {
+          "selection": {
+            "member": "{{ profil.label }}",
+            "provider_instance": "{{ profil.instance_id }}",
+            "source": "{{ 'deezer_artist_tracks' if genre=='artiste' else 'deezer_catalog_search' }}",
+            "titre": "{{ choix.titre }}",
+            "media_uri": "{{ choix.uris[0] }}",
+            "nombre": "{{ choix.uris|length }}",
+            "lecteur": "{{ cible }}"
+          }
+        }
+      },
+      {
+        "if": [
+          {
+            "condition": "template",
+            "value_template": "{{ verifier_seulement|default(false)|bool }}"
+          }
+        ],
+        "then": [
+          {
+            "stop": "Sélection vérifiée",
+            "response_variable": "selection"
+          }
+        ]
+      },
+      {
+        "if": [
+          {
+            "condition": "template",
+            "value_template": "{{ state_attr(cible,'mass_player_type')=='player' and (state_attr(cible,'group_members') or []) | reject('eq',cible) | list | length > 0 }}"
+          }
+        ],
+        "then": [
+          {
+            "action": "media_player.unjoin",
+            "target": {
+              "entity_id": "{{ cible }}"
+            }
+          },
+          {
+            "wait_template": "{{ not ((state_attr(cible,'group_members') or [])|reject('eq',cible)|list) }}",
+            "timeout": "00:00:05",
+            "continue_on_timeout": false
+          }
+        ]
+      },
+      {
+        "action": "media_player.shuffle_set",
+        "target": {
+          "entity_id": "{{ cible }}"
+        },
+        "data": {
+          "shuffle": true
+        }
+      },
+      {
+        "action": "music_assistant.play_media",
+        "target": {
+          "entity_id": "{{ cible }}"
+        },
+        "data": {
+          "media_id": "{{ choix.uris|shuffle if genre=='artiste' else choix.uris[0] }}",
+          "enqueue": "replace"
+        }
+      },
+      {
+        "variables": {
+          "resultat": "{{ dict(selection, requested=true, speech='') }}"
+        }
+      },
+      {
+        "stop": "Lecture demandée",
+        "response_variable": "resultat"
+      }
+    ]
+  },
+  "opendeezer_raccourci": {
+    "alias": "Musique â€” lancer un raccourci",
+    "description": "Lancer un raccourci musical enregistrÃ© par son nom exact, par exemple Bob cuisine ou Alice matin. Ne pas rÃ©interprÃ©ter le prÃ©nom contenu dans le nom comme une identification vocale.",
+    "mode": "queued",
+    "max": 4,
+    "fields": {
+      "nom": {
+        "selector": {
+          "text": {}
+        },
+        "required": true
+      },
+      "lecteur": {
+        "description": "Identifiant Music Assistant de la piÃ¨ce explicitement demandÃ©e, sinon celui de CONTEXTE VOCAL ACTUEL. Aucun salon ou groupe par dÃ©faut.",
+        "selector": {
+          "text": {}
+        },
+        "required": true
+      }
+    },
+    "sequence": [
+      {
+        "if": [
+          "{{ lecteur is not defined or lecteur is not string or lecteur | trim | length == 0 }}"
+        ],
+        "then": [
+          {
+            "variables": {
+              "failure": {
+                "success": false,
+                "error": "La piÃ¨ce de destination manque. Utilise le lecteur du contexte vocal actuel, ou demande la piÃ¨ce si ce contexte est absent."
+              }
+            }
+          },
+          {
+            "stop": "Destination musicale manquante",
+            "response_variable": "failure"
+          }
+        ]
+      },
+      {
         "action": "rest_command.opendeezer_family",
         "data": {
           "parameters": {
-            "name": "{{ nom }}",
-            "player": "{{ lecteur | default('salon',true) }}",
-            "preview": "{{ verifier_seulement | default(false) }}",
-            "member": "{{ membre }}"
+            "preset": "{{ nom }}",
+            "player": "{{ lecteur }}"
           },
-          "operation": "playlist_play"
+          "operation": "preset_play"
+        },
+        "response_variable": "family_reply"
+      },
+      {
+        "if": [
+          {
+            "condition": "template",
+            "value_template": "{{ family_reply.status | int != 200 }}"
+          }
+        ],
+        "then": [
+          {
+            "variables": {
+              "failure": {
+                "success": false,
+                "error": "{{ family_reply.content.get('message', family_reply.content.get('error', 'Service musical indisponible')) if family_reply.content is mapping else family_reply.content | string | truncate(300) }}"
+              }
+            }
+          },
+          {
+            "stop": "Ã‰chec de la demande musicale",
+            "response_variable": "failure"
+          }
+        ]
+      },
+      {
+        "variables": {
+          "result": "{{ family_reply.content }}"
+        }
+      },
+      {
+        "stop": "Action musicale terminÃ©e",
+        "response_variable": "result"
+      }
+    ]
+  },
+  "opendeezer_commande": {
+    "alias": "Musique — lecture, pause et arrêt",
+    "description": "Piloter la musique sur une enceinte ou un groupe précis. Pour une demande ordinaire de musique sans titre, reprendre sa file (play). Pour arrêter ou mettre en pause : stop/pause, y compris si déjà arrêté, sans autre tentative ni extinction de l'appareil. Un seul appel ; jamais un autre lecteur.",
+    "mode": "parallel",
+    "max": 10,
+    "fields": {
+      "commande": {
+        "required": true,
+        "description": "play=reprendre la file, stop=arrêter, pause=mettre en pause, next=morceau suivant, previous=morceau précédent.",
+        "selector": {
+          "select": {
+            "options": [
+              "play",
+              "stop",
+              "pause",
+              "next",
+              "previous"
+            ]
+          }
+        }
+      },
+      "lecteur": {
+        "description": "Identifiant Music Assistant de la pièce explicitement demandée, sinon celui de CONTEXTE VOCAL ACTUEL. Aucun salon ou groupe par défaut.",
+        "selector": {
+          "text": {}
+        },
+        "required": true
+      }
+    },
+    "sequence": [
+      {
+        "if": [
+          "{{ lecteur is not defined or lecteur is not string or lecteur | trim | length == 0 }}"
+        ],
+        "then": [
+          {
+            "variables": {
+              "failure": {
+                "success": false,
+                "error": "La pièce de destination manque. Utilise le lecteur du contexte vocal actuel, ou demande la pièce si ce contexte est absent."
+              }
+            }
+          },
+          {
+            "stop": "Destination musicale manquante",
+            "response_variable": "failure"
+          }
+        ]
+      },
+      {
+        "action": "rest_command.opendeezer_family",
+        "data": {
+          "operation": "control",
+          "parameters": {
+            "player": "{{ lecteur }}",
+            "action": "{{ commande }}"
+          }
         },
         "response_variable": "family_reply"
       },
@@ -629,21 +1377,22 @@
       }
     ]
   },
-  "opendeezer_raccourci": {
-    "alias": "Musique — lancer un raccourci",
-    "description": "Lancer un raccourci musical enregistré par son nom exact, par exemple Bob cuisine ou Alice matin. Ne pas réinterpréter le prénom contenu dans le nom comme une identification vocale.",
+  "opendeezer_etendre": {
+    "alias": "Musique — étendre la lecture en cours",
+    "description": "Faire rejoindre une pièce ou un groupe à la musique actuellement jouée sur la source, sans remplacer sa file ni recommencer le titre. Source = enceinte qui reçoit la demande sauf source explicitement nommée. Ne pas utiliser pour une nouvelle playlist ni un déplacement exclusif. Silence après réussite.",
     "mode": "queued",
     "max": 4,
     "fields": {
-      "nom": {
+      "source": {
+        "description": "PiÃ¨ce oÃ¹ la musique joue actuellement.",
+        "required": true,
         "selector": {
           "text": {}
-        },
-        "required": true
+        }
       },
-      "lecteur": {
-        "default": "salon",
-        "description": "Pièce explicitement demandée, salon par défaut.",
+      "destination": {
+        "description": "PiÃ¨ce ou groupe de destination explicitement demandÃ©.",
+        "required": true,
         "selector": {
           "text": {}
         }
@@ -653,11 +1402,8 @@
       {
         "action": "rest_command.opendeezer_family",
         "data": {
-          "parameters": {
-            "preset": "{{ nom }}",
-            "player": "{{ lecteur | default('salon',true) }}"
-          },
-          "operation": "preset_play"
+          "operation": "extend",
+          "parameters": "{{ {'source': source, 'destination': destination} }}"
         },
         "response_variable": "family_reply"
       },
@@ -678,7 +1424,7 @@
             }
           },
           {
-            "stop": "Échec de la demande musicale",
+            "stop": "Ã‰chec de la demande musicale",
             "response_variable": "failure"
           }
         ]
@@ -689,7 +1435,7 @@
         }
       },
       {
-        "stop": "Action musicale terminée",
+        "stop": "Action musicale terminÃ©e",
         "response_variable": "result"
       }
     ]

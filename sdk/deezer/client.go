@@ -157,6 +157,8 @@ func (cl *Client) Charts(genreID string) (*Chart, error) {
 
 // Flow returns Deezer's personalised radio (requires login and a Premium
 // account).
+func (cl *Client) ListeningHistory() ([]Track, error) { return cl.c.ListeningHistory() }
+
 func (cl *Client) Flow() ([]Track, error) { return cl.c.Flow() }
 
 // ArtistTop lists an artist's most popular tracks (public).

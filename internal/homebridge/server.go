@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	internaldeezer "github.com/Cycl0o0/OpenDeezer/v3/internal/deezer"
 	"github.com/Cycl0o0/OpenDeezer/v3/sdk/deezer"
 )
 
@@ -23,6 +24,7 @@ type Client interface {
 	Login() error
 	Account() deezer.Account
 	Favorites() ([]deezer.Track, error)
+	ListeningHistory() ([]deezer.Track, error)
 	Flow() ([]deezer.Track, error)
 	Playlists() ([]deezer.Playlist, error)
 	PlaylistTracks(string) ([]deezer.Track, error)
@@ -96,7 +98,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.URL.Path == "/healthz" && r.Method == http.MethodGet {
-		jsonReply(w, 200, map[string]string{"status": "ok", "version": "0.4.0"})
+		jsonReply(w, 200, map[string]string{"status": "ok", "version": "0.4.1"})
 		return
 	}
 	raw := r.Header.Get("Authorization")
@@ -151,6 +153,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		data, err = p.Client.Playlists()
 	case len(parts) == 2 && parts[1] == "favorites":
 		data, err = p.Client.Favorites()
+	case len(parts) == 2 && parts[1] == "history":
+		data, err = p.Client.ListeningHistory()
 	case len(parts) == 2 && parts[1] == "flow":
 		data, err = p.Client.Flow()
 	case len(parts) == 2 && parts[1] == "search":
@@ -190,6 +194,10 @@ func (s *Server) upstreamError(w http.ResponseWriter, p *profile, err error) {
 		return
 	}
 	// Never serialize upstream errors: they can include signed URLs or cookies.
+	if internaldeezer.IsNoFullMedia(err) {
+		problem(w, 422, "full_track_unavailable")
+		return
+	}
 	problem(w, 502, "deezer_unavailable")
 }
 
